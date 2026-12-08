@@ -1,17 +1,9 @@
-# rewear
+# reWear
 
-A new Flutter project.
+👚👛💄 Ai avut vreodată nevoie de o a doua părere când ești la cumpărături? 💄👛👚
 
-## Getting Started
+Noi avem soluția! /
+reWear pune întrebările roșii 😍 de care avem nevoie 
 
-This project is a starting point for a Flutter application.
+Cu ajutorul întrebărilor din aplicație îți poate da sfatul de care ai nevoie pentru a îți lua o geantă sau un palton nou.👜
 
-A few resources to get you started if this is your first Flutter project:
-
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
-
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
