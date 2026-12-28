@@ -1,4 +1,7 @@
 import 'dart:io';
+import 'dart:typed_data';
+
+import '../services/garment_recognition.dart';
 
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
@@ -11,7 +14,16 @@ class GarmentForm extends StatefulWidget {
   final WardrobeCatalog catalog;
   final WardrobeRepository repository;
   final Garment? item;
+  final Future<XFile?> Function(ImageSource)? pickPhoto;
+  final bool? autoRecognize;
+  final ValueChanged<bool>? onPreference;
+  final Future<GarmentSuggestion?> Function(Uint8List, WardrobeCatalog)
+  recognize;
   const GarmentForm({
+    this.pickPhoto,
+    this.autoRecognize,
+    this.onPreference,
+    this.recognize = recognizeGarment,
     super.key,
     required this.catalog,
     required this.repository,
@@ -54,6 +66,135 @@ class _GarmentFormState extends State<GarmentForm> {
   late final photos = [...?old?.images];
   final picked = <String, XFile>{};
   bool busy = false;
+  late bool? automatic = widget.autoRecognize;
+  String? analyzing;
+  String? status;
+  int request = 0;
+  final touched = <String>{};
+
+  Future<void> enableRecognition() async {
+    final allow = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Recunoaștere automată'),
+        content: const Text(
+          'Cât timp garderoba este deschisă, prima fotografie a fiecărui articol nou va fi trimisă în format redus la Google Gemini. Evită imaginile cu persoane sau informații private. Poți opri analiza oricând pentru fotografiile viitoare.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Completez manual'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Activează'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || busy) return;
+    setAutomatic(allow == true);
+    if (allow == true && photos.isNotEmpty) await analyze(photos.first);
+  }
+
+  void setAutomatic(bool value) {
+    widget.onPreference?.call(value);
+    setState(() {
+      automatic = value;
+      request++;
+      analyzing = null;
+      status = null;
+    });
+  }
+
+  Future<void> analyze(String key) async {
+    final token = ++request;
+    setState(() {
+      analyzing = key;
+      status = null;
+    });
+    try {
+      final bytes =
+          await (picked[key]?.readAsBytes() ?? c.photo(key).readAsBytes());
+      if (!mounted || token != request || busy) return;
+      final suggestion = await widget
+          .recognize(bytes, c)
+          .timeout(const Duration(seconds: 20));
+      if (!mounted || token != request || busy) return;
+      if (suggestion == null) {
+        status = 'Nu am identificat o piesă clară. Încearcă o poză cu un singur articol.';
+        return;
+      }
+      var changed = false;
+      if (name.text.trim().isEmpty &&
+          !touched.contains('name') &&
+          suggestion.name.isNotEmpty) {
+        name.text = suggestion.name;
+        changed = true;
+      }
+      for (final key in ['categories', 'subcategories', 'fits', 'patterns']) {
+        final value = suggestion.single[key];
+        if (value == null || single[key] != null || touched.contains(key)) {
+          continue;
+        }
+        if (key == 'subcategories' &&
+            c.parents[value] != single['categories']) {
+          continue;
+        }
+        single[key] = value;
+        changed = true;
+      }
+      for (final e in suggestion.multi.entries) {
+        if (!touched.contains(e.key) &&
+            multi[e.key]!.isEmpty &&
+            e.value.isNotEmpty) {
+          multi[e.key]!.addAll(e.value);
+          changed = true;
+        }
+      }
+      status = changed
+          ? 'Am completat câmpurile libere. Verifică sugestiile înainte de salvare.'
+          : 'Nu am găsit alte detalii de completat.';
+    } catch (_) {
+      if (mounted && token == request) {
+        status =
+            'Analiza nu este disponibilă. Poți reîncerca sau completa manual.';
+      }
+    } finally {
+      if (mounted && token == request) setState(() => analyzing = null);
+    }
+  }
+
+  Widget recognitionPanel() => Column(
+    children: [
+      SwitchListTile(
+        contentPadding: EdgeInsets.zero,
+        title: const Text('Recunoaștere AI'),
+        subtitle: const Text('Prima fotografie • Google Gemini'),
+        value: automatic == true,
+        onChanged: (enabled) {
+          if (enabled) {
+            enableRecognition();
+          } else {
+            setAutomatic(false);
+          }
+        },
+      ),
+      if (analyzing != null) const LinearProgressIndicator(),
+      if (analyzing != null || status != null)
+        Text(
+          analyzing != null ? 'Identific articolul…' : status!,
+          textAlign: TextAlign.center,
+        ),
+      if (automatic == true && analyzing == null && photos.isNotEmpty)
+        TextButton.icon(
+          onPressed: () => analyze(photos.first),
+          icon: const Icon(Icons.auto_awesome),
+          label: const Text('Analizează prima fotografie'),
+        ),
+    ],
+  );
+
   @override
   void dispose() {
     name.dispose();
@@ -70,19 +211,28 @@ class _GarmentFormState extends State<GarmentForm> {
 
   Future<void> pick(ImageSource source) async {
     try {
-      final file = await ImagePicker().pickImage(
-        source: source,
-        maxWidth: 1600,
-        maxHeight: 1600,
-        imageQuality: 82,
-        requestFullMetadata: false,
-      );
+      final file =
+          await (widget.pickPhoto?.call(source) ??
+              ImagePicker().pickImage(
+                source: source,
+                maxWidth: 1600,
+                maxHeight: 1600,
+                imageQuality: 82,
+                requestFullMetadata: false,
+              ));
       if (!mounted || file == null) return;
       final key = newId();
       setState(() {
         picked[key] = file;
         photos.add(key);
       });
+      if (photos.length == 1 && old == null) {
+        if (automatic == null) {
+          await enableRecognition();
+        } else if (automatic == true) {
+          await analyze(key);
+        }
+      }
     } catch (_) {
       if (mounted) {
         error(
@@ -212,7 +362,7 @@ class _GarmentFormState extends State<GarmentForm> {
     return Padding(
       padding: const EdgeInsets.only(top: 14),
       child: DropdownButtonFormField<int>(
-        key: ValueKey((table, category)),
+        key: ValueKey((table, category, single[table])),
         initialValue: single[table],
         isExpanded: true,
         decoration: InputDecoration(labelText: title),
@@ -227,6 +377,7 @@ class _GarmentFormState extends State<GarmentForm> {
             ? 'Alege o opțiune'
             : null,
         onChanged: (id) => setState(() {
+          touched.add(table);
           if (table == 'categories' && category != id) {
             single['subcategories'] = null;
           }
@@ -255,6 +406,7 @@ class _GarmentFormState extends State<GarmentForm> {
                 selected: selected.contains(e.key),
                 selectedColor: AppColors.softRose,
                 onSelected: (on) => setState(() {
+                  touched.add(table);
                   if (on) {
                     selected.add(e.key);
                   } else {
@@ -338,6 +490,11 @@ class _GarmentFormState extends State<GarmentForm> {
                                           child: IconButton.filled(
                                             tooltip: 'Elimină fotografia',
                                             onPressed: () => setState(() {
+                                              if (photos.first == key) {
+                                                request++;
+                                                analyzing = null;
+                                                status = null;
+                                              }
                                               photos.remove(key);
                                               picked.remove(key);
                                             }),
@@ -366,9 +523,11 @@ class _GarmentFormState extends State<GarmentForm> {
                           ),
                         ],
                       ),
+                      recognitionPanel(),
                       const SizedBox(height: 12),
                       TextFormField(
                         controller: name,
+                        onChanged: (_) => touched.add('name'),
                         decoration: const InputDecoration(
                           labelText: 'Denumire *',
                           hintText: 'Ex. Pulover bej',

@@ -1,8 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart'
-    show kIsWeb, defaultTargetPlatform, TargetPlatform;
+    show kDebugMode, kIsWeb, defaultTargetPlatform, TargetPlatform;
 
+import 'package:firebase_app_check/firebase_app_check.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:material_ui/material_ui.dart';
@@ -24,6 +25,22 @@ Future<void> main() async {
     return;
   }
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+  try {
+    if (kDebugMode) {
+      const androidToken = String.fromEnvironment('REWEAR_ANDROID_DEBUG');
+      await FirebaseAppCheck.instance.activate(
+        providerAndroid: AndroidDebugProvider(
+          debugToken: androidToken.isEmpty ? null : androidToken,
+        ),
+        providerApple: const AppleDebugProvider(),
+      );
+    } else {
+      await FirebaseAppCheck.instance.activate();
+    }
+  } on FirebaseException catch (error) {
+    // Keep the local wardrobe available even if attestation fails.
+    debugPrint('App Check: ${error.code}');
+  }
   final auth = FirebaseAuth.instance;
   runApp(
     ReWearApp(

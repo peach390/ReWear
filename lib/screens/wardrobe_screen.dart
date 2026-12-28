@@ -17,6 +17,7 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
   late final repo = WardrobeRepository(widget.database);
   late Future<WardrobeCatalog> loading = load();
   List<Garment> items = [];
+  bool? autoRecognize;
   int? category;
   String query = '';
   final search = TextEditingController();
@@ -39,8 +40,13 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
     final result = await Navigator.push<String>(
       context,
       MaterialPageRoute(
-        builder: (_) =>
-            GarmentForm(catalog: catalog, repository: repo, item: item),
+        builder: (_) => GarmentForm(
+          catalog: catalog,
+          repository: repo,
+          item: item,
+          autoRecognize: autoRecognize,
+          onPreference: (enabled) => autoRecognize = enabled,
+        ),
       ),
     );
     if (!mounted || result == null) return;

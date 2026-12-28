@@ -1,3 +1,9 @@
+import 'dart:async';
+import 'dart:typed_data';
+
+import 'package:image_picker/image_picker.dart';
+import 'package:rewear/services/garment_recognition.dart';
+
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -110,5 +116,51 @@ void main() {
     expect(repo.removed, isNull);
     await tap(tester, 'Elimină');
     expect(repo.removed, 'a');
+  });
+
+  test('Filter unknown IDs and infer the parent category', () {
+    final parsed = parseGarment(
+      '{"recognized":true,"subcategories":2,"colors":[98],"patterns":99,"name":"Tricou"}',
+      catalog,
+    )!;
+    expect(parsed.single, {'categories': 1, 'subcategories': 2});
+    expect(parsed.multi['colors'], isEmpty);
+    expect(parseGarment('{"recognized":false}', catalog), isNull);
+  });
+  testWidgets('Only send after opt-in and protect user input while waiting', (
+    tester,
+  ) async {
+    final reply = Completer<GarmentSuggestion?>();
+    var calls = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: GarmentForm(
+          catalog: catalog,
+          repository: _Repository(),
+          pickPhoto: (_) async =>
+              XFile.fromData(Uint8List(4), path: 'test-photo.jpg'),
+          recognize: (bytes, c) {
+            calls++;
+            return reply.future;
+          },
+        ),
+      ),
+    );
+    await tap(tester, 'Galerie');
+    expect(calls, 0);
+    await tester.tap(find.text('Activează'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(calls, 1);
+    await tester.enterText(find.byType(TextFormField).first, 'Preferatul meu');
+    reply.complete(
+      GarmentSuggestion('Tricou alb', {
+        'categories': 1,
+        'subcategories': 2,
+      }, {}),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Preferatul meu'), findsOneWidget);
+    expect(find.text('Tricou'), findsOneWidget);
   });
 }
