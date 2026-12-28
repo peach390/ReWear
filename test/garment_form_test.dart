@@ -163,4 +163,28 @@ void main() {
     expect(find.text('Preferatul meu'), findsOneWidget);
     expect(find.text('Tricou'), findsOneWidget);
   });
+
+  testWidgets('Evaluation uses the draft without saving it', (tester) async {
+    final repo = _Repository();
+    Garment? draft;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: GarmentForm(
+          catalog: catalog,
+          repository: repo,
+          onEvaluate: (value) async {
+            draft = value;
+          },
+        ),
+      ),
+    );
+    await tester.enterText(find.byType(TextFormField).first, 'Nou');
+    await tap(tester, 'Categorie *');
+    await tap(tester, 'Topuri');
+    await tap(tester, 'Subcategorie *');
+    await tap(tester, 'Tricou');
+    await tap(tester, 'Compară cu garderoba');
+    expect(draft?.subcategoryId, 2);
+    expect(repo.saved, isNull);
+  });
 }
