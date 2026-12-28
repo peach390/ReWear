@@ -6,6 +6,7 @@ class ClothingItem {
   final String id;
   final String name;
   final double price;
+  final String currency;
   final String? link;
   final String? imagePath;
   final DateTime date;
@@ -16,6 +17,7 @@ class ClothingItem {
     required this.id,
     required this.name,
     required this.price,
+    this.currency = 'RON',
     this.link,
     this.imagePath,
     required this.date,
@@ -28,6 +30,7 @@ class ClothingItem {
       'id': id,
       'name': name,
       'price': price,
+      'currency': currency,
       'link': link,
       'imagePath': imagePath,
       'date': date.toIso8601String(),
@@ -41,6 +44,7 @@ class ClothingItem {
       id: map['id'] as String,
       name: map['name'] as String,
       price: (map['price'] as num).toDouble(),
+      currency: map['currency'] as String? ?? 'RON',
       link: map['link'] as String?,
       imagePath: map['imagePath'] as String?,
       date: DateTime.parse(map['date'] as String),

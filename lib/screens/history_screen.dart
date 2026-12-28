@@ -1,17 +1,40 @@
 import 'package:material_ui/material_ui.dart';
-import '../data/mock_history_repository.dart';
+
+import '../data/history_repository.dart';
+import '../database/database_helper.dart';
 import '../models/clothing_item.dart';
 import '../theme/app_theme.dart';
 import '../widgets/verdict_style.dart';
 
 class HistoryScreen extends StatefulWidget {
-  const HistoryScreen({super.key});
+  final DatabaseHelper database;
+  const HistoryScreen({super.key, required this.database});
 
   @override
   State<HistoryScreen> createState() => _HistoryScreenState();
 }
 
 class _HistoryScreenState extends State<HistoryScreen> {
+  late final _repository = HistoryRepository(widget.database);
+  late Future<List<HistoryEntry>> _entries = _repository.getAll();
+
+  Future<void> _delete(HistoryEntry entry) async {
+    try {
+      await _repository.delete(entry.evaluationId);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('Ștergerea a eșuat.')));
+      }
+      return;
+    }
+    if (!mounted) return;
+    setState(() => _entries = _repository.getAll());
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('„${entry.item.name}” a fost șters din istoric.')),
+    );
+  }
+
   String _selectedFilter = 'all'; // 'all', 'buy', 'wait', 'skip'
 
   String _formatDate(DateTime date) {
@@ -33,9 +56,24 @@ class _HistoryScreenState extends State<HistoryScreen> {
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 460),
-            child: ValueListenableBuilder<List<ClothingItem>>(
-              valueListenable: MockHistoryRepository.instance.itemsNotifier,
-              builder: (context, allItems, _) {
+            child: FutureBuilder<List<HistoryEntry>>(
+              future: _entries,
+              builder: (context, snapshot) {
+                if (snapshot.hasError) {
+                  return Center(
+                    child: TextButton(
+                      onPressed: () =>
+                          setState(() => _entries = _repository.getAll()),
+                      child: const Text(
+                        'Istoricul nu s-a încărcat. Reîncearcă',
+                      ),
+                    ),
+                  );
+                }
+                if (!snapshot.hasData) {
+                  return const Center(child: CircularProgressIndicator());
+                }
+                final allItems = snapshot.requireData;
                 if (allItems.isEmpty) {
                   return _buildEmptyState();
                 }
@@ -43,12 +81,13 @@ class _HistoryScreenState extends State<HistoryScreen> {
                 final filteredItems = _selectedFilter == 'all'
                     ? allItems
                     : allItems
-                        .where(
-                          (item) =>
-                              VerdictStyle.fromVerdict(item.verdict).category ==
-                              _selectedFilter,
-                        )
-                        .toList();
+                          .where(
+                            (item) =>
+                                VerdictStyle.fromVerdict(item.item.verdict)
+                                    .category ==
+                                _selectedFilter,
+                          )
+                          .toList();
 
                 return Column(
                   children: [
@@ -151,21 +190,12 @@ class _HistoryScreenState extends State<HistoryScreen> {
                               separatorBuilder: (_, _) =>
                                   const SizedBox(height: 14),
                               itemBuilder: (context, index) {
-                                final item = filteredItems[index];
+                                final entry = filteredItems[index];
+                                final item = entry.item;
                                 return _ArticleCard(
                                   item: item,
                                   formattedDate: _formatDate(item.date),
-                                  onDelete: () {
-                                    MockHistoryRepository.instance
-                                        .delete(item.id);
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(
-                                        content: Text(
-                                          '„${item.name}” a fost șters din istoric.',
-                                        ),
-                                      ),
-                                    );
-                                  },
+                                  onDelete: () => _delete(entry),
                                 );
                               },
                             ),
@@ -330,7 +360,7 @@ class _ArticleCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      '${item.price > 0 ? '${item.price.toStringAsFixed(2)} RON' : 'Preț nespecificat'} • $formattedDate',
+                      '${item.price > 0 ? '${item.price.toStringAsFixed(2)} ${item.currency}' : 'Preț nespecificat'} • $formattedDate',
                       style: const TextStyle(
                         fontSize: 13,
                         color: AppColors.textSecondary,

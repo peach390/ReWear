@@ -1,9 +1,14 @@
+import '../database/database_helper.dart';
+
 import 'package:material_ui/material_ui.dart';
+
 import '../theme/app_theme.dart';
 import 'history_screen.dart';
 
 class StartScreen extends StatelessWidget {
-  const StartScreen({super.key});
+  final DatabaseHelper database;
+  final Future<void> Function() signOut;
+  const StartScreen({super.key, required this.database, required this.signOut});
 
   @override
   Widget build(BuildContext context) {
@@ -16,6 +21,28 @@ class StartScreen extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 24),
               child: Column(
                 children: [
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: IconButton(
+                      tooltip: 'Deconectare',
+                      icon: const Icon(Icons.logout),
+                      onPressed: () async {
+                        try {
+                          await signOut();
+                        } catch (_) {
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text(
+                                  'Deconectarea a eșuat. Încearcă din nou.',
+                                ),
+                              ),
+                            );
+                          }
+                        }
+                      },
+                    ),
+                  ),
                   const Spacer(),
                   // Logo-ul tău (se îmbină direct cu fundalul alb)
                   Image.asset(
@@ -54,12 +81,14 @@ class StartScreen extends StatelessWidget {
                           color: AppColors.primary,
                         ),
                         SizedBox(width: 8),
-                        Text(
-                          'Shopping conștient & sustenabil',
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.textPrimary,
+                        Flexible(
+                          child: Text(
+                            'Shopping conștient & sustenabil',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.textPrimary,
+                            ),
                           ),
                         ),
                       ],
@@ -87,7 +116,7 @@ class StartScreen extends StatelessWidget {
                       Navigator.push(
                         context,
                         MaterialPageRoute(
-                          builder: (_) => const HistoryScreen(),
+                          builder: (_) => HistoryScreen(database: database),
                         ),
                       );
                     },

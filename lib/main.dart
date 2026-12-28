@@ -1,35 +1,74 @@
+import 'dart:async';
 
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:material_ui/material_ui.dart';
+
+import 'database/database_helper.dart';
+import 'firebase_options.dart';
+import 'screens/auth_screen.dart';
 import 'screens/start_screen.dart';
 import 'theme/app_theme.dart';
-import 'database/database_helper.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-
-  final db = await DatabaseHelper.instance.database;
-
-  final tables = await db.rawQuery(
-    "SELECT name FROM sqlite_master WHERE type = 'table'",
+  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+  final auth = FirebaseAuth.instance;
+  runApp(
+    ReWearApp(
+      accounts: auth.authStateChanges().map((user) => user?.uid),
+      signOut: auth.signOut,
+    ),
   );
-
-  debugPrint('Database initialized successfully!');
-  debugPrint('Database path: ${db.path}');
-  debugPrint('Database tables: $tables');
-
-  runApp(const ReWearApp());
 }
 
 class ReWearApp extends StatelessWidget {
-  const ReWearApp({super.key});
+  final Stream<String?> accounts;
+  final Future<void> Function() signOut;
+  const ReWearApp({super.key, required this.accounts, required this.signOut});
 
   @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'ReWear',
-      debugShowCheckedModeBanner: false,
-      theme: AppTheme.lightTheme,
-      home: const StartScreen(),
-    );
+  Widget build(BuildContext context) => StreamBuilder<String?>(
+    stream: accounts,
+    builder: (context, snapshot) {
+      final uid = snapshot.data;
+      // Changing accounts also discards routes such as the previous history.
+      return MaterialApp(
+        key: ValueKey(uid),
+        title: 'ReWear',
+        debugShowCheckedModeBanner: false,
+        theme: AppTheme.lightTheme,
+        home: snapshot.hasError
+            ? const Scaffold(
+                body: Center(child: Text('Nu am putut verifica sesiunea.')),
+              )
+            : snapshot.connectionState == ConnectionState.waiting
+            ? const Scaffold(body: Center(child: CircularProgressIndicator()))
+            : uid == null
+            ? const AuthScreen()
+            : _AccountHome(uid: uid, signOut: signOut),
+      );
+    },
+  );
+}
+
+class _AccountHome extends StatefulWidget {
+  final String uid;
+  final Future<void> Function() signOut;
+  const _AccountHome({required this.uid, required this.signOut});
+  @override
+  State<_AccountHome> createState() => _AccountHomeState();
+}
+
+class _AccountHomeState extends State<_AccountHome> {
+  late final database = DatabaseHelper(uid: widget.uid);
+  @override
+  void dispose() {
+    unawaited(database.close());
+    super.dispose();
   }
+
+  @override
+  Widget build(BuildContext context) =>
+      StartScreen(database: database, signOut: widget.signOut);
 }
