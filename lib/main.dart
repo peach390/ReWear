@@ -1,5 +1,8 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart'
+    show kIsWeb, defaultTargetPlatform, TargetPlatform;
+
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:material_ui/material_ui.dart';
@@ -12,6 +15,14 @@ import 'theme/app_theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  if (kIsWeb ||
+      ![
+        TargetPlatform.android,
+        TargetPlatform.iOS,
+      ].contains(defaultTargetPlatform)) {
+    runApp(const MobileNotice());
+    return;
+  }
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
   final auth = FirebaseAuth.instance;
   runApp(
@@ -71,4 +82,43 @@ class _AccountHomeState extends State<_AccountHome> {
   @override
   Widget build(BuildContext context) =>
       StartScreen(database: database, signOut: widget.signOut);
+}
+
+class MobileNotice extends StatelessWidget {
+  const MobileNotice({super.key});
+
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+    debugShowCheckedModeBanner: false,
+    theme: AppTheme.lightTheme,
+    home: Scaffold(
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(28),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 420),
+              child: Column(
+                children: [
+                  Image.asset('assets/images/logo.jpg', width: 200),
+                  const SizedBox(height: 20),
+                  const Text(
+                    'Deschide ReWear pe Android sau iOS',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 22),
+                  ),
+                  const SizedBox(height: 16),
+                  const Text(
+                    'Această versiune folosește autentificarea și stocarea locală pentru mobil. În Android Studio, pornește un emulator din Device Manager, selectează-l ca dispozitiv și apasă Run.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(height: 1.5),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
 }
