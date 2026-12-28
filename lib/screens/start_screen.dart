@@ -1,3 +1,4 @@
+import 'analysis_screen.dart';
 import '../database/database_helper.dart';
 
 import 'package:material_ui/material_ui.dart';
@@ -106,11 +107,11 @@ class StartScreen extends StatelessWidget {
                           // Butonul principal
                           ElevatedButton.icon(
                             onPressed: () {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text(
-                                    'Urmează să conectăm ecranul cu întrebări!',
-                                  ),
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) =>
+                                      EvaluationScreen(database: database),
                                 ),
                               );
                             },

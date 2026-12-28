@@ -7,7 +7,7 @@ import '../database/database_helper.dart';
 class Garment {
   final String id, name, currency;
   final int? subcategoryId, brandId, patternId, fitId, priceCents;
-  final String? size, productUrl, productCode;
+  final String? size, productUrl, productCode, newBrand;
   final Set<int> colors, styles, seasons, occasions;
   final Map<int, double?> materials;
   final List<String> images;
@@ -18,6 +18,7 @@ class Garment {
     this.currency = 'RON',
     this.subcategoryId,
     this.brandId,
+    this.newBrand,
     this.patternId,
     this.fitId,
     this.priceCents,
@@ -41,11 +42,25 @@ class WardrobeRepository {
   Future<void> save(Garment item, {bool addToWardrobe = false}) async {
     final db = await helper.database;
     await db.transaction((txn) async {
+      int? brandId = item.brandId;
+      final brand = item.newBrand?.trim();
+      if (brandId == null && brand != null && brand.isNotEmpty) {
+        final rows = await txn.query(
+          'brands',
+          columns: ['id'],
+          where: 'name=? COLLATE NOCASE',
+          whereArgs: [brand],
+          limit: 1,
+        );
+        brandId = rows.isEmpty
+            ? await txn.insert('brands', {'name': brand})
+            : rows.first['id'] as int;
+      }
       final values = {
         'name': item.name,
         'currency': item.currency,
         'subcategory_id': item.subcategoryId,
-        'brand_id': item.brandId,
+        'brand_id': brandId,
         'pattern_id': item.patternId,
         'fit_id': item.fitId,
         'price_cents': item.priceCents,

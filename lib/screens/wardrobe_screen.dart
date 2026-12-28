@@ -1,3 +1,5 @@
+import 'product_entry.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../data/wardrobe_catalog.dart';
@@ -37,16 +39,24 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
   }
 
   Future<void> edit(WardrobeCatalog catalog, [Garment? item]) async {
+    Widget form(Garment? draft) => GarmentForm(
+      catalog: catalog,
+      repository: repo,
+      item: item,
+      draft: draft,
+      autoRecognize: autoRecognize,
+      onPreference: (enabled) => autoRecognize = enabled,
+    );
     final result = await Navigator.push<String>(
       context,
       MaterialPageRoute(
-        builder: (_) => GarmentForm(
-          catalog: catalog,
-          repository: repo,
-          item: item,
-          autoRecognize: autoRecognize,
-          onPreference: (enabled) => autoRecognize = enabled,
-        ),
+        builder: (_) => item != null
+            ? form(null)
+            : ProductEntry(
+                title: 'Adaugă articol',
+                catalog: catalog,
+                form: form,
+              ),
       ),
     );
     if (!mounted || result == null) return;

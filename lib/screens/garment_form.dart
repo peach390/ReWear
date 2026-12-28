@@ -14,12 +14,15 @@ class GarmentForm extends StatefulWidget {
   final WardrobeCatalog catalog;
   final WardrobeRepository repository;
   final Garment? item;
+  final Garment? draft;
+  final Future<void> Function(Garment)? onEvaluate;
   final Future<XFile?> Function(ImageSource)? pickPhoto;
   final bool? autoRecognize;
   final ValueChanged<bool>? onPreference;
   final Future<GarmentSuggestion?> Function(Uint8List, WardrobeCatalog)
   recognize;
   const GarmentForm({
+    this.onEvaluate,
     this.pickPhoto,
     this.autoRecognize,
     this.onPreference,
@@ -28,6 +31,7 @@ class GarmentForm extends StatefulWidget {
     required this.catalog,
     required this.repository,
     this.item,
+    this.draft,
   });
   @override
   State<GarmentForm> createState() => _GarmentFormState();
@@ -37,33 +41,34 @@ class _GarmentFormState extends State<GarmentForm> {
   final form = GlobalKey<FormState>();
   late final c = widget.catalog;
   late final old = widget.item;
-  late final name = TextEditingController(text: old?.name);
-  late final size = TextEditingController(text: old?.size);
+  late final initial = old ?? widget.draft;
+  late final name = TextEditingController(text: initial?.name);
+  late final size = TextEditingController(text: initial?.size);
   late final price = TextEditingController(
-    text: old?.priceCents == null
+    text: initial?.priceCents == null
         ? ''
-        : (old!.priceCents! / 100).toStringAsFixed(2),
+        : (initial!.priceCents! / 100).toStringAsFixed(2),
   );
   late final single = <String, int?>{
-    'categories': c.parents[old?.subcategoryId],
-    'subcategories': old?.subcategoryId,
-    'brands': old?.brandId,
-    'fits': old?.fitId,
-    'patterns': old?.patternId,
+    'categories': c.parents[initial?.subcategoryId],
+    'subcategories': initial?.subcategoryId,
+    'brands': initial?.newBrand == null ? initial?.brandId : -1,
+    'fits': initial?.fitId,
+    'patterns': initial?.patternId,
   };
   late final multi = <String, Set<int>>{
-    'colors': {...?old?.colors},
-    'styles': {...?old?.styles},
-    'seasons': {...?old?.seasons},
-    'occasions': {...?old?.occasions},
-    'materials': {...?old?.materials.keys},
+    'colors': {...?initial?.colors},
+    'styles': {...?initial?.styles},
+    'seasons': {...?initial?.seasons},
+    'occasions': {...?initial?.occasions},
+    'materials': {...?initial?.materials.keys},
   };
   late final percentages = <int, String>{
     for (final entry
-        in old?.materials.entries ?? const <MapEntry<int, double?>>[])
+        in initial?.materials.entries ?? const <MapEntry<int, double?>>[])
       entry.key: entry.value?.toString() ?? '',
   };
-  late final photos = [...?old?.images];
+  late final photos = [...?initial?.images];
   final picked = <String, XFile>{};
   bool busy = false;
   late bool? automatic = widget.autoRecognize;
@@ -77,8 +82,10 @@ class _GarmentFormState extends State<GarmentForm> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Recunoaștere automată'),
-        content: const Text(
-          'Cât timp garderoba este deschisă, prima fotografie a fiecărui articol nou va fi trimisă în format redus la Google Gemini. Evită imaginile cu persoane sau informații private. Poți opri analiza oricând pentru fotografiile viitoare.',
+        content: Text(
+          widget.onEvaluate != null
+              ? 'Prima fotografie a articolului va fi trimisă în format redus la Google Gemini. Evită imaginile cu persoane sau informații private.'
+              : 'Cât timp garderoba este deschisă, prima fotografie a fiecărui articol nou va fi trimisă în format redus la Google Gemini. Evită imaginile cu persoane sau informații private. Poți opri analiza oricând pentru fotografiile viitoare.',
         ),
         actions: [
           TextButton(
@@ -303,10 +310,11 @@ class _GarmentFormState extends State<GarmentForm> {
       priceCents: amount.isEmpty ? null : (double.parse(amount) * 100).round(),
       currency: old?.currency ?? 'RON',
       size: size.text.trim().isEmpty ? null : size.text.trim(),
-      brandId: single['brands'],
+      brandId: single['brands'] == -1 ? null : single['brands'],
+      newBrand: single['brands'] == -1 ? initial?.newBrand : null,
       subcategoryId: single['subcategories'],
-      productCode: old?.productCode,
-      productUrl: old?.productUrl,
+      productCode: initial?.productCode,
+      productUrl: initial?.productUrl,
       fitId: single['fits'],
       patternId: single['patterns'],
       colors: multi['colors']!,
@@ -314,9 +322,20 @@ class _GarmentFormState extends State<GarmentForm> {
       seasons: multi['seasons']!,
       occasions: multi['occasions']!,
       materials: materials,
-      images: photos,
+      images: widget.onEvaluate == null ? photos : const [],
     );
     setState(() => busy = true);
+    final evaluate = widget.onEvaluate;
+    if (evaluate != null) {
+      try {
+        await evaluate(garment);
+      } catch (_) {
+        if (mounted) error('Nu am putut citi garderoba. Încearcă din nou.');
+      } finally {
+        if (mounted) setState(() => busy = false);
+      }
+      return;
+    }
     final created = <File>[];
     try {
       for (final key in photos.where(picked.containsKey)) {
@@ -368,6 +387,8 @@ class _GarmentFormState extends State<GarmentForm> {
         decoration: InputDecoration(labelText: title),
         items: [
           const DropdownMenuItem(value: null, child: Text('Nespecificat')),
+          if (table == 'brands' && initial?.newBrand != null)
+            DropdownMenuItem(value: -1, child: Text(initial!.newBrand!)),
           for (final e in c.labels[table]!.entries)
             if (table != 'subcategories' || c.parents[e.key] == category)
               DropdownMenuItem(value: e.key, child: Text(e.value)),
@@ -442,7 +463,13 @@ class _GarmentFormState extends State<GarmentForm> {
     canPop: !busy,
     child: Scaffold(
       appBar: AppBar(
-        title: Text(old == null ? 'Adaugă articol' : 'Editează articolul'),
+        title: Text(
+          widget.onEvaluate != null
+              ? 'Evaluează un articol'
+              : old == null
+              ? 'Adaugă articol'
+              : 'Editează articolul',
+        ),
       ),
       body: SafeArea(
         child: AbsorbPointer(
@@ -457,6 +484,13 @@ class _GarmentFormState extends State<GarmentForm> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
+                      if (widget.onEvaluate != null)
+                        const Padding(
+                          padding: EdgeInsets.only(bottom: 16),
+                          child: Text(
+                            'Adaugă o fotografie sau completează manual. Produsul analizat nu se salvează în garderobă sau în istoric.',
+                          ),
+                        ),
                       if (photos.isNotEmpty)
                         SingleChildScrollView(
                           scrollDirection: Axis.horizontal,
@@ -584,7 +618,13 @@ class _GarmentFormState extends State<GarmentForm> {
                       const SizedBox(height: 20),
                       ElevatedButton(
                         onPressed: busy ? null : save,
-                        child: Text(busy ? 'Se procesează…' : 'Salvează'),
+                        child: Text(
+                          busy
+                              ? 'Se procesează…'
+                              : widget.onEvaluate != null
+                              ? 'Compară cu garderoba'
+                              : 'Salvează',
+                        ),
                       ),
                       if (old != null)
                         TextButton.icon(

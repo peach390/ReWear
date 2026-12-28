@@ -1,3 +1,4 @@
+import 'package:rewear/services/wardrobe_analysis.dart';
 import 'package:rewear/database/sync_queue.dart';
 import 'package:rewear/database/schema_v3.dart';
 import 'package:rewear/data/wardrobe_repository.dart';
@@ -24,7 +25,7 @@ void main() {
     await dir.delete(recursive: true);
   });
 
-  for (final version in [1, 2, 3]) {
+  for (final version in [1, 2, 3, 4]) {
     test('Upgrade v$version preserves catalog IDs', () async {
       final old = await factory.openDatabase(
         '${dir.path}/rewear.db',
@@ -51,7 +52,7 @@ void main() {
               }
               await db.insert('colors', {'id': 85, 'name': 'Bej'});
             }
-            if (v == 3) {
+            if (v >= 3) {
               await createVersion3(db);
               await db.insert('clothing_items', {
                 'id': 'legacy',
@@ -63,6 +64,10 @@ void main() {
                 'questionnaire_score': 6,
                 'evaluated_at': '2026-01-01',
               });
+              if (v == 4) {
+                await createVersion4(db);
+                await db.insert('wardrobe_items', {'item_id': 'legacy'});
+              }
             }
           },
         ),
@@ -83,8 +88,12 @@ void main() {
         );
       }
       expect(await db.rawQuery('PRAGMA foreign_key_check'), isEmpty);
-      expect(await db.getVersion(), 4);
-      if (version == 3) {
+      expect(await db.getVersion(), 5);
+      if (version == 4) {
+        expect((await WardrobeRepository(helper).getAll()).single.id, 'legacy');
+        expect((await HistoryRepository(helper).getAll()).single.item.score, 6);
+      }
+      if (version >= 3) {
         final changes = await SyncQueue(db).pending();
         expect(
           changes.map((c) => c.entity),
@@ -220,6 +229,72 @@ void main() {
       expect(await queue.acknowledge(evaluation), isFalse);
       expect(await queue.acknowledge(deletion), isTrue);
       expect(await queue.pending(), isEmpty);
+    },
+  );
+
+  test(
+    'Comparison ranks duplicates, complementary types and incomplete data',
+    () async {
+      final db = await helper.database;
+      Future<int> id(String table, String name) async =>
+          (await db.query(
+                table,
+                where: 'name=?',
+                whereArgs: [name],
+              )).single['id']
+              as int;
+      final sweater = await id('subcategories', 'Pulover');
+      final jeans = await id('subcategories', 'Blugi');
+      final blue = await id('colors', 'Albastru');
+      final light = await id('colors', 'Bleu');
+      final white = await id('colors', 'Alb');
+      final engine = await WardrobeAnalysis.load(db);
+      Garment make(String key, int type, int? color) =>
+          Garment(id: key, name: key, subcategoryId: type, colors: {?color});
+      final candidate = make('a', sweater, blue);
+      final pair = make('b', jeans, white);
+      final result = engine.compare(candidate, [
+        candidate,
+        make('c', sweater, light),
+        make('d', sweater, blue),
+        pair,
+        make('e', sweater, null),
+      ]);
+      expect(result.similar.map((m) => m.item.id), ['d', 'c']);
+      expect(result.similar.map((m) => m.score), [100, 91]);
+      expect(result.similar.first.coverage, 55);
+      expect(result.compatible.single.item.id, 'b');
+      expect(result.compatible.single.score, 100);
+      expect(result.missingDetails, 1);
+      expect(engine.compare(pair, [candidate]).compatible.single.score, 100);
+      expect(engine.compare(candidate, []).similar, isEmpty);
+      expect(await SyncQueue(db).pending(), isEmpty);
+    },
+  );
+
+  test(
+    'Product references and new brands survive editing and reopening',
+    () async {
+      final repo = WardrobeRepository(helper);
+      const item = Garment(
+        id: 'tag',
+        name: 'Pulover',
+        newBrand: 'Brand test',
+        productCode: '001/2',
+        productUrl: 'https://shop.example/001',
+      );
+      await repo.save(item, addToWardrobe: true);
+      await repo.save(item);
+      await helper.close();
+      final saved = (await repo.getAll()).single;
+      expect(saved.productCode, '001/2');
+      expect(saved.productUrl, item.productUrl);
+      final brands = await (await helper.database).query(
+        'brands',
+        where: 'name=?',
+        whereArgs: ['Brand test'],
+      );
+      expect(saved.brandId, brands.single['id']);
     },
   );
 }

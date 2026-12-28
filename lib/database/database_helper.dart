@@ -1,3 +1,5 @@
+import 'compatibility_rules.dart';
+
 import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
@@ -41,7 +43,7 @@ class DatabaseHelper {
     return _factory.openDatabase(
       path,
       options: OpenDatabaseOptions(
-        version: 4,
+        version: 5,
         onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
         onCreate: _createDB,
         onUpgrade: _upgradeDB,
@@ -66,6 +68,7 @@ class DatabaseHelper {
     }
     if (oldVersion < 3) await createVersion3(db);
     if (oldVersion < 4) await createVersion4(db);
+    if (oldVersion < 5) await seedCompatibility(db);
   }
 
   Future<void> _createVersion2Tables(Database db) async {
