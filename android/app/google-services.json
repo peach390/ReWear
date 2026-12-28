@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "683475882539",
+    "project_id": "rewear-b3db4",
+    "storage_bucket": "rewear-b3db4.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:683475882539:android:8817f719e5ce0853cc106e",
+        "android_client_info": {
+          "package_name": "com.example.rewear"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDEZoyBYEc1--YLC5YVD9rB-6YPFZRDG6w"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
