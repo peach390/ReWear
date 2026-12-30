@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import '../logic/question_verification.dart';
 import '../theme/app_theme.dart';
 
 class VerdictStyle {
@@ -16,32 +17,48 @@ class VerdictStyle {
     required this.category,
   });
 
+  /// Alege stilul direct după DecisionType (fără verificări fragile pe text).
+  static VerdictStyle fromType(DecisionType type) {
+    switch (type) {
+      case DecisionType.buy:
+        return const VerdictStyle(
+          icon: Icons.check_circle_rounded,
+          color: AppColors.verdictBuy, // Turcoaz închis
+          backgroundColor: AppColors.verdictBuyBg,
+          shortLabel: 'Merită',
+          category: 'buy',
+        );
+      case DecisionType.wait:
+        return const VerdictStyle(
+          icon: Icons.schedule_rounded,
+          color: AppColors.verdictWait, // Mov închis
+          backgroundColor: AppColors.verdictWaitBg,
+          shortLabel: '30 zile',
+          category: 'wait',
+        );
+      case DecisionType.skip:
+        return const VerdictStyle(
+          icon: Icons.cancel_rounded,
+          color: AppColors.verdictSkip, // Albastru închis
+          backgroundColor: AppColors.verdictSkipBg,
+          shortLabel: 'Nu cumpăra',
+          category: 'skip',
+        );
+    }
+  }
+
   static VerdictStyle fromVerdict(String verdict) {
-    final normalized = verdict.toLowerCase();
-    if (normalized.startsWith('ia-l')) {
-      return const VerdictStyle(
-        icon: Icons.check_circle_rounded,
-        color: AppColors.verdictBuy,       // Turcoaz închis
-        backgroundColor: AppColors.verdictBuyBg,
-        shortLabel: 'Merită',
-        category: 'buy',
-      );
+    final normalized = verdict.trim().toLowerCase();
+    if (normalized == 'buy' ||
+        normalized.startsWith('ia-l') ||
+        normalized.startsWith('merită')) {
+      return fromType(DecisionType.buy);
     }
-    if (normalized.startsWith('mai gândește-te')) {
-      return const VerdictStyle(
-        icon: Icons.schedule_rounded,
-        color: AppColors.verdictWait,      // Mov închis
-        backgroundColor: AppColors.verdictWaitBg,
-        shortLabel: '30 zile',
-        category: 'wait',
-      );
+    if (normalized == 'wait' ||
+        normalized.startsWith('mai gândește-te') ||
+        normalized.startsWith('mai gandeste-te')) {
+      return fromType(DecisionType.wait);
     }
-    return const VerdictStyle(
-      icon: Icons.cancel_rounded,
-      color: AppColors.verdictSkip,        // Albastru închis
-      backgroundColor: AppColors.verdictSkipBg,
-      shortLabel: 'Nu cumpăra',
-      category: 'skip',
-    );
+    return fromType(DecisionType.skip);
   }
 }

@@ -115,12 +115,15 @@ class _HistoryScreenState extends State<HistoryScreen> {
                                   color: AppColors.primary,
                                 ),
                                 const SizedBox(width: 8),
-                                Text(
-                                  '${allItems.length} articole evaluate în garderoba ta',
-                                  style: const TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w600,
-                                    color: AppColors.textPrimary,
+                                Flexible(
+                                  child: Text(
+                                    '${allItems.length} articole evaluate în garderoba ta',
+                                    textAlign: TextAlign.center,
+                                    style: const TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w600,
+                                      color: AppColors.textPrimary,
+                                    ),
                                   ),
                                 ),
                               ],

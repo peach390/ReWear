@@ -8,6 +8,7 @@ import '../database/database_helper.dart';
 import '../services/wardrobe_analysis.dart';
 import '../theme/app_theme.dart';
 import 'garment_form.dart';
+import 'questionnaire_screen.dart';
 
 class EvaluationScreen extends StatefulWidget {
   final DatabaseHelper database;
@@ -63,6 +64,8 @@ class _EvaluationScreenState extends State<EvaluationScreen> {
                   catalog: catalog,
                   result: result,
                   total: items.length,
+                  candidate: candidate,
+                  database: widget.database,
                 ),
               ),
             );
@@ -78,12 +81,16 @@ class AnalysisScreen extends StatelessWidget {
   final WardrobeCatalog catalog;
   final Analysis result;
   final int total;
+  final Garment? candidate;
+  final DatabaseHelper? database;
   const AnalysisScreen({
     super.key,
     required this.name,
     required this.catalog,
     required this.result,
     required this.total,
+    this.candidate,
+    this.database,
   });
 
   Widget matchCard(MatchResult match, Color color) {
@@ -213,6 +220,25 @@ class AnalysisScreen extends StatelessWidget {
                   ),
                 ],
                 const SizedBox(height: 22),
+                if (candidate != null && database != null) ...[
+                  ElevatedButton.icon(
+                    onPressed: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => QuestionnaireScreen(
+                            candidate: candidate!,
+                            database: database!,
+                            analysis: result,
+                          ),
+                        ),
+                      );
+                    },
+                    icon: const Icon(Icons.quiz_outlined),
+                    label: const Text('Continuă spre chestionar (6 întrebări)'),
+                  ),
+                  const SizedBox(height: 12),
+                ],
                 OutlinedButton(
                   onPressed: () => Navigator.pop(context),
                   child: const Text('Modifică detaliile'),
